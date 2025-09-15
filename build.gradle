@@ -2,6 +2,7 @@
 plugins {
     id 'java'
     id 'com.google.protobuf' version '0.9.5'
+    id 'application'
 }
 
 protobuf {
@@ -36,6 +37,31 @@ dependencies {
     implementation 'io.grpc:grpc-stub:1.75.0'
 }
 
+startScripts.enabled = false
+
+def createStartScripts(String mainClassName) {
+    String bareName = mainClassName.substring(mainClassName.lastIndexOf('.') + 1);
+    String taskName = bareName.uncapitalize();
+    def newTask = tasks.register(taskName, CreateStartScripts) {
+        mainClass = mainClassName
+        applicationName = taskName.replaceAll('([A-Z])') { '-' + it[0].uncapitalize() }
+        outputDir = new File(project.buildDir, 'tmp/scripts/' + name)
+        classpath = startScripts.classpath
+    }
+    application {
+        applicationDistribution.into('bin') {
+            from(newTask)
+            filePermissions {
+                unix(0755)
+            }
+        }
+    }
+}
+
 test {
     useJUnitPlatform()
 }
+
+createStartScripts("TodoClient")
+createStartScripts("TodoServer")
+
