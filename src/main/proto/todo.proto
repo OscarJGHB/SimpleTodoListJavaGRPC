@@ -1,0 +1,29 @@
+syntax = "proto3";
+package protos;
+
+service TodoManager{
+  rpc AddTodo(TodoItem) returns(TodoResponse) {}
+  rpc EditTodo(TodoItem) returns(TodoResponse) {}
+  rpc GetTodos(Empty) returns(TodoList) {}
+}
+
+enum TodoStatus{
+  NOT_STARTED = 0;
+  IN_PROGRESS = 1;
+  COMPLETED = 2;
+}
+
+message TodoItem{
+  string title = 1;
+  TodoStatus status = 2;
+}
+
+message TodoList{
+  repeated TodoItem items = 1;
+}
+
+message TodoResponse{
+  bool success = 1;
+}
+
+message Empty {}
