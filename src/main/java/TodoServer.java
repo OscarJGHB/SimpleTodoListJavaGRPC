@@ -1,3 +1,4 @@
+import com.google.protobuf.MapEntry;
 import io.grpc.Grpc;
 import io.grpc.InsecureServerCredentials;
 import io.grpc.Server;
@@ -9,11 +10,14 @@ import com.google.protobuf.Descriptors.FieldDescriptor;
 
 import java.io.IOException;
 import java.net.URL;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 import java.util.logging.Logger;
+import java.util.ArrayList;
 
 public class TodoServer {
     private static final Logger logger = Logger.getLogger(TodoServer.class.getName());
@@ -67,7 +71,7 @@ public class TodoServer {
 
     private class TodoImpl extends TodoManagerGrpc.TodoManagerImplBase{
 
-        private Todo.TodoList todoList = Todo.TodoList.newBuilder().build();
+        private HashMap<String, Todo.TodoStatus> todoList = new HashMap<>();
 
         @Override
         public void addTodo(Todo.TodoItem request, StreamObserver<Todo.TodoResponse> responseObserver) {
@@ -77,11 +81,13 @@ public class TodoServer {
             //    success = false
             // 2) otherwise add the item this server's map of Todos and set the
             //    response's success = true
-            List<Todo.TodoItem> todoItems = todoList.getItemsList();
-            for(Todo.TodoItem item : todoItems) {
-                System.out.println("HELLO");
+            if(request.getStatus() == Todo.TodoStatus.COMPLETED || todoList.containsKey(request.getTitle())){
+                responseObserver.onNext(returnTodoResponse(false));
             }
-            responseObserver.onNext(returnTodoResponse(true));
+            else{
+                todoList.put(request.getTitle(), request.getStatus());
+                responseObserver.onNext(returnTodoResponse(true));
+            }
             responseObserver.onCompleted();
         }
 
@@ -93,12 +99,37 @@ public class TodoServer {
 
         @Override
         public void editTodo(Todo.TodoItem request, StreamObserver<Todo.TodoResponse> responseObserver) {
-            responseObserver.onNext(returnTodoResponse(true));
+            // TODO: the reverse of AddTodo
+            // 1) if an item already exists with the request's title, then update
+            //    the item's status in the map of Todos and set the response's
+            //    success = true.
+            //    If the status is updated to COMPLETED, then delete the item from
+            //    the server's map of Todos.
+            // 2) if the item doesn't exist, then set success = false
+
+            String todoTitle = request.getTitle();
+            if(todoList.containsKey(todoTitle)){
+                if(request.getStatus() == Todo.TodoStatus.COMPLETED){
+                    todoList.remove(todoTitle);
+                }
+                else{
+                    todoList.put(todoTitle, request.getStatus());
+                }
+                responseObserver.onNext(returnTodoResponse(true));
+            }
+            else{
+                responseObserver.onNext(returnTodoResponse(false));
+            }
             responseObserver.onCompleted();
         }
 
         private Todo.TodoList getTodoList() {
-            return todoList;
+            ArrayList<Todo.TodoItem> items = new ArrayList<>();
+            for(Map.Entry<String, Todo.TodoStatus> entry : todoList.entrySet()){
+                Todo.TodoItem todoItem = Todo.TodoItem.newBuilder().setTitle(entry.getKey()).setStatus(entry.getValue()).build();
+                items.add(todoItem);
+            }
+            return Todo.TodoList.newBuilder().addAllItems(items).build();
         }
 
         private Todo.Empty returnEmpty() {
