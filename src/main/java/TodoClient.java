@@ -2,9 +2,10 @@ import io.grpc.*;
 import protos.Todo;
 import protos.TodoManagerGrpc;
 
+import java.util.Arrays;
 import java.util.concurrent.TimeUnit;
-import java.util.logging.Level;
 import java.util.logging.Logger;
+import java.io.*;
 
 public class TodoClient {
 
@@ -44,24 +45,66 @@ public class TodoClient {
         }
     }
 
+    public static String fileToString(File fileName) throws IOException {
+        FileInputStream fis = new FileInputStream(fileName);
+        String content = new String(fis.readAllBytes());
+        fis.close();
+        return content;
+    }
 
+    public static void callTodoGRPC(String stringToParse, TodoClient client){
+        String[] grpcCall = stringToParse.split("\n");
+        Todo.TodoResponse response = Todo.TodoResponse.newBuilder().build();
+        for(String callStr : grpcCall){
+            String[] callArr = callStr.split("\\s+");
+            try{
+                switch (callArr[0].trim().toUpperCase()) {
+                    case "ADD":
+                        response = client.blockingStub.addTodo(getTodoItem(callArr[1],callArr[2]));
+                        break;
+                    case "EDIT":
+                        response = client.blockingStub.editTodo(getTodoItem(callArr[1],callArr[2]));
+                        break;
+                }
+                if(!response.getSuccess())
+                {
+                    System.out.println("Action failed for item: " +callArr[1]);
+                }
+            }
+            catch(NullPointerException ex){
+                throw new IllegalArgumentException("Missing a few parameters: " + ex.getMessage());
+            }
+        }
+    }
 
     public static void main(String[] args) throws Exception {
-        String user = "world";
-        // Access a service running on the local machine on port 50051
         String target = "localhost:8000";
         ManagedChannel channel = Grpc.newChannelBuilder(target, InsecureChannelCredentials.create())
                 .build();
-        try {
-            TodoClient client = new TodoClient(channel);
-            client.blockingStub.addTodo(getTodoItem("Item1","1"));
-            client.blockingStub.addTodo(getTodoItem("Item2","2"));
-            client.blockingStub.addTodo(getTodoItem("Item3","1"));
-            client.blockingStub.addTodo(getTodoItem("Item4","1"));
-            client.blockingStub.editTodo(getTodoItem("Item1","2"));
+
+        TodoClient client = new TodoClient(channel);
+
+        if(args.length == 1){
+            File todoFile = new File(args[0]);
+            if(!todoFile.exists() || todoFile.isDirectory()){
+                throw new IllegalArgumentException("File does not exist is a directory");
+            }
+            callTodoGRPC(fileToString(todoFile), client);
             client.printTodos();
-        } finally {
-            channel.shutdownNow().awaitTermination(5, TimeUnit.SECONDS);
         }
+        else{
+            try {
+                client.blockingStub.addTodo(getTodoItem("Item1","1"));
+                client.blockingStub.addTodo(getTodoItem("Item2","2"));
+                client.blockingStub.addTodo(getTodoItem("Item3","1"));
+                client.blockingStub.addTodo(getTodoItem("Item4","1"));
+                client.printTodos();
+            }
+            catch(Exception ex){
+                System.out.println(ex.getMessage());
+            }
+        }
+
+        channel.shutdownNow().awaitTermination(5, TimeUnit.SECONDS);
     }
 }

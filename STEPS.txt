@@ -1,0 +1,6 @@
+run ./gradlew installDist
+then
+for server:
+./build/install/todoGRPC/bin/todo-server
+for client:
+./build/install/todoGRPC/bin/todo-client [filename]
